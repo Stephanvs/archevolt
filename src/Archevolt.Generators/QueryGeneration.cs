@@ -28,8 +28,14 @@ public sealed partial class ArchevoltGenerator
         }
         foreach (var group in terms.Where(static term => term.Mode is "Read" or "Write" or "Optional").GroupBy(static term => term.Component.Type))
             if (group.Count() > 1) Error(problems, symbol, "AV003", $"Query repeats component {group.Key}.");
-        foreach (var group in terms.Where(static term => term.Mode is "Read" or "Write" or "Optional").GroupBy(static term => term.Alias))
-            if (group.Count() > 1 || group.Key is "Entity") Error(problems, symbol, "AV003", $"Query member {group.Key} needs a unique Name alias.");
+        var members = new HashSet<string>(StringComparer.Ordinal) { "Row", "Entity" };
+        foreach (var term in terms.Where(static term => term.Mode is "Read" or "Write" or "Optional"))
+        {
+            if (!members.Add(term.Alias))
+                Error(problems, symbol, "AV003", $"Query member {term.Alias} needs a unique Name alias.");
+            if (term.Mode == "Optional" && !members.Add("Has" + term.Alias))
+                Error(problems, symbol, "AV003", $"Query member Has{term.Alias} needs a unique Name alias.");
+        }
         ValidateRequirements(symbol, terms, problems);
         return terms;
     }

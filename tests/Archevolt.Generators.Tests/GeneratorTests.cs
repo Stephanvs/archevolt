@@ -1043,6 +1043,8 @@ public sealed class GeneratorTests
     [InlineData("[Component] public readonly record struct Position(string Value);", "AV002")]
     [InlineData("[Query] public readonly ref struct Moving { }", "AV001")]
     [InlineData("[Component] public readonly record struct P(int Value); [Query, Read<P>, Write<P>] public readonly ref partial struct Moving { }", "AV003")]
+    [InlineData("[Component] public readonly record struct P(int Value); [Query, Read<P>(Name = \"Row\")] public readonly ref partial struct Moving { }", "AV003")]
+    [InlineData("[Component] public readonly record struct P(int Value); [Component] public readonly record struct Q(int Value); [Query, Read<Q>(Name = \"HasP\"), Optional<P>] public readonly ref partial struct Moving { }", "AV003")]
     [InlineData("[Component] public readonly record struct P(int Value); public static partial class S { [Each, Without<P>] public static void Run(scoped ref P value) {} }", "AV003")]
     [InlineData("[Component] public readonly record struct P(int Value); public static partial class S { [Each, Without<P>] public static void Run(Entity entity, scoped in P value) {} }", "AV003")]
     [InlineData("[Component] public readonly record struct P(int Value); [Query, Write<P>] public readonly ref partial struct Moving { } public static partial class S { [EcsSystem] public static void Run(scoped Moving a, scoped Moving b) {} }", "AV004")]
