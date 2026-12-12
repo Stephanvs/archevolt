@@ -644,6 +644,19 @@ public sealed class ScheduleExecutionTests
     }
 
     [Fact]
+    public void A_run_condition_cannot_replace_the_system_body()
+    {
+        using var world = new WorldBuilder().Build();
+        var condition = SystemDescriptor.Create("gate", _ => new PredicateCondition(_ => false)).AsCondition().Build();
+
+        var error = Assert.Throws<ArgumentException>(() =>
+        {
+            using var schedule = BoundSchedule.Bind(world, condition);
+        });
+        Assert.Equal("systems", error.ParamName);
+    }
+
+    [Fact]
     public void Repeated_conditions_have_independent_local_state()
     {
         using var world = new WorldBuilder().UseParallelExecution(2).Build();

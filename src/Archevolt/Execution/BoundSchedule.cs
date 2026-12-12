@@ -136,6 +136,8 @@ public sealed class BoundSchedule : IDisposable
         for (int i = 0; i < descriptors.Length; i++)
         {
             ArgumentNullException.ThrowIfNull(descriptors[i]);
+            if (descriptors[i].IsCondition)
+                throw new ArgumentException($"Pass run condition '{descriptors[i].Name}' in the conditions array.", nameof(systems));
             var access = descriptors[i].ToAccess(world);
             if (conditionDescriptors[i] is { } condition)
             {
