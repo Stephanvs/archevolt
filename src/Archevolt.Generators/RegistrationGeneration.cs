@@ -17,7 +17,7 @@ public sealed partial class ArchevoltGenerator
         var components = new Dictionary<string, ComponentModel>(StringComparer.Ordinal);
         var resources = new Dictionary<string, ComponentModel>(StringComparer.Ordinal);
         var bundles = new Dictionary<string, INamedTypeSymbol>(StringComparer.Ordinal);
-        var systems = new Dictionary<string, IMethodSymbol>(StringComparer.Ordinal);
+        var systems = new Dictionary<string, string>(StringComparer.Ordinal);
         var messages = new Dictionary<string, ComponentModel>(StringComparer.Ordinal);
         var includedModules = new List<INamedTypeSymbol>();
         foreach (var attribute in symbol.GetAttributes())
@@ -33,7 +33,7 @@ public sealed partial class ArchevoltGenerator
                 foreach (var method in Systems(owner))
                 {
                     var model = System(method, problems, cancellationToken);
-                    systems[TypeName(owner) + "." + method.Name] = method;
+                    systems[TypeName(owner) + "." + method.Name + "_Descriptor"] = SystemManifest(model);
                     foreach (var component in model.Components) components[component.Type] = component;
                     foreach (var resource in model.Resources) resources[resource.Type] = resource;
                     foreach (var parameter in model.Parameters.Where(static parameter => parameter.Kind is "MessageReader" or "MessageWriter")) messages[parameter.Component!.Type] = parameter.Component;
@@ -68,8 +68,8 @@ public sealed partial class ArchevoltGenerator
         }
         var text = Open(symbol);
         var manifest = "1\n" + string.Join("\n", components.Values.OrderBy(static component => component.Type, StringComparer.Ordinal).Select(static component =>
-            $"component|{component.Type}|{component.Tracked}|{component.Tag}").Concat(systems.Values.Select(method => "system|" + TypeName(method.ContainingType) + "." + method.Name + "_Descriptor\n" +
-            SystemManifest(System(method, problems, cancellationToken))))
+            $"component|{component.Type}|{component.Tracked}|{component.Tag}")
+            .Concat(systems.Select(static system => $"system|{system.Key}\n{system.Value}"))
             .Concat(resources.Values.Select(static resource => $"resource|{resource.Type}|{resource.Tracked}|{resource.OwnerThread}|{resource.Managed}")));
         text.Append("public const int ArchevoltManifestAbi = 1;\npublic const string ArchevoltManifest = ").Append(Literal(manifest)).AppendLine(";");
         text.Append("public static global::Archevolt.ModuleDescriptor Module { get; } = new global::Archevolt.ModuleBuilder(").Append(Literal(symbol.ToDisplayString())).AppendLine(", abiVersion: 1)");
@@ -84,7 +84,7 @@ public sealed partial class ArchevoltGenerator
         foreach (var message in messages.Values) text.Append(".Message<").Append(message.Type).AppendLine(">()");
         foreach (var module in includedModules) text.Append(".Include(").Append(TypeName(module)).AppendLine(".Module)");
         foreach (var bundle in bundles) text.Append(".Bundle<").Append(bundle.Key).Append(">(").Append(Literal(bundle.Value.ToDisplayString())).AppendLine(")");
-        foreach (var system in systems) text.Append(".System(").Append(TypeName(system.Value.ContainingType)).Append('.').Append(Escape(system.Value.Name + "_Descriptor")).AppendLine(")");
+        foreach (var descriptor in systems.Keys) text.Append(".System(").Append(descriptor).AppendLine(")");
         text.AppendLine(".Build();");
         var source = Close(text, symbol);
         var metadata = "[assembly: global::System.Reflection.AssemblyMetadata(" + Literal("Archevolt.Manifest." + symbol.ToDisplayString()) + ", " + Literal(manifest) + ")]\n";
