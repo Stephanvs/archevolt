@@ -456,6 +456,33 @@ public sealed class StorageTests
     }
 
     [Fact]
+    public void Batch_spawn_keeps_reservations_independent_of_writes_to_the_output_array()
+    {
+        using var world = new WorldBuilder().AddBundle<Reentrant>().Build();
+        var survivor = world.Spawn(new Reentrant(new Position(7)));
+        var output = new Entity[1];
+        try
+        {
+            Reentrant.OnWrite = () =>
+            {
+                output[0] = survivor;
+                throw new ArgumentException();
+            };
+            Assert.Throws<ArgumentException>(() => world.SpawnBatch<Reentrant>([new(new(1))], output));
+            Assert.True(output[0].IsNull);
+            Assert.Equal(7, world.Get<Position>(survivor).Value);
+
+            Reentrant.OnWrite = () => output[0] = survivor;
+            world.SpawnBatch<Reentrant>([new(new(2))], output);
+            Assert.Equal(2, world.Get<Position>(output[0]).Value);
+            Assert.Equal(7, world.Get<Position>(survivor).Value);
+            Assert.True(world.Despawn(survivor));
+            Assert.Equal(2, world.Get<Position>(output[0]).Value);
+        }
+        finally { Reentrant.OnWrite = null; }
+    }
+
+    [Fact]
     public void Bundle_insertion_over_members_already_present_overwrites_them_without_moving_other_rows()
     {
         using var world = new WorldBuilder().AddBundle<Particle>().AddComponent<Extra>().Build();

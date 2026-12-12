@@ -113,32 +113,35 @@ public sealed partial class World : IDisposable
         var archetype = binding.Archetype;
         var table = archetype.Table;
         ulong tick = checked(_tick + 1);
-        Entities.Reserve(Id, entities);
         int first = table.Count;
         _running = true;
         try
         {
             table.Reserve(bundles.Length);
+            table.Count = checked(first + bundles.Length);
             for (int i = 0; i < bundles.Length; i++)
             {
-                int row = table.Append(new EntityKey(entities[i].Index, entities[i].Generation));
-                var writer = new BundleWriter(binding.Descriptor, table, binding.Columns, row, tick);
+                var writer = new BundleWriter(binding.Descriptor, table, binding.Columns, first + i, tick);
                 TBundle.Write(in bundles[i], ref writer);
                 writer.Complete();
             }
+            Entities.Reserve(Id, entities);
         }
         catch
         {
             table.Count = first;
-            foreach (Entity entity in entities)
-                Entities.Release(entity.Index);
             entities.Clear();
             throw;
         }
         finally { _running = false; }
         _tick = tick;
+        var keys = table.Entities.Slice(first, entities.Length);
         for (int i = 0; i < entities.Length; i++)
-            Entities.Materialize(entities[i], archetype.Index, first + i);
+        {
+            var entity = entities[i];
+            keys[i] = new EntityKey(entity.Index, entity.Generation);
+            Entities.Materialize(entity, archetype.Index, first + i);
+        }
     }
 
     public void InsertBundle<TBundle>(Entity entity, in TBundle bundle) where TBundle : unmanaged, IBundle<TBundle>
