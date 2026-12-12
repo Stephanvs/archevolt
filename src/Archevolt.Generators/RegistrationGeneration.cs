@@ -141,6 +141,10 @@ public sealed partial class ArchevoltGenerator
 
     static GeneratedUnit GenerateSchedule(INamedTypeSymbol symbol, CancellationToken cancellationToken)
     {
+        static bool IsExportedCondition(INamedTypeSymbol owner, string name) =>
+            owner.GetMembers("__Archevolt_" + name + "_Access").OfType<IFieldSymbol>().FirstOrDefault()?.ConstantValue is string manifest
+            && manifest.StartsWith("condition|True\n", StringComparison.Ordinal);
+
         var problems = new List<Problem>();
         ValidatePartial(symbol, problems, cancellationToken);
         var runs = new List<RunModel>();
@@ -150,7 +154,11 @@ public sealed partial class ArchevoltGenerator
                 attribute.ConstructorArguments[1].Value is not string methodName) { Error(problems, symbol, "AV007", "Run needs a known owner and method name."); continue; }
             var methods = Systems(owner).Where(method => method.Name == methodName && FormOf(method) != SystemForm.Condition).ToArray();
             var exported = owner.GetMembers(methodName + "_Descriptor").Any(member => member.DeclaredAccessibility == Accessibility.Public);
-            if (methods.Length != 1 && !exported) { Error(problems, symbol, "AV007", $"Unknown or ambiguous system {owner.Name}.{methodName}."); continue; }
+            if (methods.Length != 1 && (!exported || IsExportedCondition(owner, methodName)))
+            {
+                Error(problems, symbol, "AV007", $"Unknown or ambiguous system {owner.Name}.{methodName}.");
+                continue;
+            }
             var order = attribute.NamedArguments.FirstOrDefault(static pair => pair.Key == "Order").Value.Value is int value ? value : 0;
             var key = NamedString(attribute, "Instance") ?? owner.ToDisplayString() + "." + methodName;
             runs.Add(new(owner, methodName, key, order, attribute));
@@ -207,8 +215,7 @@ public sealed partial class ArchevoltGenerator
             if (conditionName is null) { conditions.Add(null); continue; }
             var owner = run.Attribute.NamedArguments.FirstOrDefault(static pair => pair.Key == "ConditionOwner").Value.Value as INamedTypeSymbol ?? run.Owner;
             var method = Systems(owner).FirstOrDefault(method => method.Name == conditionName && FormOf(method) == SystemForm.Condition);
-            var importedManifest = owner.GetMembers("__Archevolt_" + conditionName + "_Access").OfType<IFieldSymbol>().FirstOrDefault()?.ConstantValue as string;
-            if (method is null && importedManifest?.StartsWith("condition|True\n", StringComparison.Ordinal) != true)
+            if (method is null && !IsExportedCondition(owner, conditionName))
                 Error(problems, symbol, "AV007", $"Unknown run condition {owner.Name}.{conditionName}.");
             conditions.Add(new(owner, conditionName, run.Key + ".condition", run.Order, run.Attribute));
         }

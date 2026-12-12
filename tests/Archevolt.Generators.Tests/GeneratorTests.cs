@@ -421,20 +421,24 @@ public sealed class GeneratorTests
             namespace Library;
             [Component] public readonly record struct Position(int Value);
             [Bundle] public readonly partial record struct Particle(Position Position);
-            public static partial class Systems { [Each] private static void Hidden(scoped ref Position position) => position = new(position.Value + 1); }
+            public static partial class Systems
+            {
+                [Each] private static void Hidden(scoped ref Position position) => position = new(position.Value + 1);
+                [RunCondition] private static bool Enabled() => true;
+            }
             [EcsModule, IncludeSystems(typeof(Systems)), IncludeBundle<Particle>] public static partial class Game { }
             """);
         library.Diagnostics.Should().BeEmpty();
         using var stream = new MemoryStream();
         var emission = library.Output.Emit(stream, cancellationToken: TestContext.Current.CancellationToken);
         emission.Diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
-        var bytes = stream.ToArray();
+        var reference = MetadataReference.CreateFromImage(stream.ToArray());
         stream.Position = 0;
         AssemblyLoadContext.Default.LoadFromStream(stream);
         var consumer = GenerateCore(["""
             using Archevolt;
             using Library;
-            [Schedule, Run(typeof(Systems), "Hidden")] public partial class Simulation { }
+            [Schedule, Run(typeof(Systems), "Hidden", Condition = "Enabled")] public partial class Simulation { }
             public static class Acceptance
             {
                 public static int Run()
@@ -443,9 +447,15 @@ public sealed class GeneratorTests
                     using var simulation = Simulation.Create(world); simulation.Run(); return world.Get<Position>(entity).Value;
                 }
             }
-            """], [MetadataReference.CreateFromImage(bytes)]);
+            """], [reference]);
         consumer.Diagnostics.Should().BeEmpty();
         Execute(LoadCompilation(consumer.Output)).Should().Be(11);
+
+        var invalid = GenerateCore(["""
+            using Archevolt;
+            [Schedule, Run(typeof(Library.Systems), "Enabled")] public partial class Simulation { }
+            """], [reference]);
+        invalid.Diagnostics.Select(static diagnostic => diagnostic.Id).Should().Contain("AV007");
     }
 
     [Fact]
