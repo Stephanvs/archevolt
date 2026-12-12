@@ -425,12 +425,12 @@ public sealed class StorageTests
 
     private readonly record struct Reentrant(Position Position) : IBundle<Reentrant>
     {
-        [ThreadStatic] internal static World? Target;
+        [ThreadStatic] internal static Action? OnWrite;
         public static BundleDescriptor Descriptor { get; } = BundleDescriptor.Create<Reentrant>(ComponentDescriptor.Of<Position>());
         public static void Write(in Reentrant value, ref BundleWriter writer)
         {
             writer.Put(value.Position);
-            Target?.Spawn(new Reentrant(new Position(-1)));
+            OnWrite?.Invoke();
         }
     }
 
@@ -439,13 +439,14 @@ public sealed class StorageTests
     {
         using var world = new WorldBuilder().AddBundle<Reentrant>().Build();
         Entity survivor = world.Spawn(new Reentrant(new Position(7)));
-        Reentrant.Target = world;
+        Reentrant.OnWrite = () => world.Spawn();
         try
         {
             Assert.Throws<InvalidOperationException>(() => world.Spawn(new Reentrant(new Position(1))));
             Assert.Throws<InvalidOperationException>(() => world.SpawnBatch<Reentrant>([new(new(2)), new(new(3))], new Entity[2]));
+            Assert.Throws<InvalidOperationException>(() => world.InsertBundle(survivor, new Reentrant(new Position(4))));
         }
-        finally { Reentrant.Target = null; }
+        finally { Reentrant.OnWrite = null; }
 
         var seen = new List<int>();
         using var all = Collect(world, QueryShape.Create("all").Read<Position>(0).Build(), seen);

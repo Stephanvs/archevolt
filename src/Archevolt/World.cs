@@ -150,6 +150,7 @@ public sealed partial class World : IDisposable
         Span<byte> payload = binding.Descriptor.PayloadBytes <= 1024
             ? stackalloc byte[binding.Descriptor.PayloadBytes]
             : (rented = ArrayPool<byte>.Shared.Rent(binding.Descriptor.PayloadBytes)).AsSpan(0, binding.Descriptor.PayloadBytes);
+        _running = true;
         try
         {
             var writer = new BundleWriter(binding.Descriptor, payload);
@@ -159,6 +160,7 @@ public sealed partial class World : IDisposable
         }
         finally
         {
+            _running = false;
             if (rented is not null)
                 ArrayPool<byte>.Shared.Return(rented);
         }
