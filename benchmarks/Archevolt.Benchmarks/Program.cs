@@ -1,6 +1,8 @@
 using BenchmarkDotNet.Running;
 
-if (args.Contains("--single-item", StringComparer.Ordinal))
+if (args is ["--binding"])
+    Archevolt.Benchmarks.BindingMeasurement.Run();
+else if (args.Contains("--single-item", StringComparer.Ordinal))
     Archevolt.Benchmarks.SingleItemMeasurement.Run(args);
 else if (args.Contains("--partition-matrix", StringComparer.Ordinal))
     Archevolt.Benchmarks.PartitionMeasurement.Run();
