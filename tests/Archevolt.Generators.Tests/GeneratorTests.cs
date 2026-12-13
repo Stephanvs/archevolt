@@ -612,6 +612,43 @@ public sealed class GeneratorTests
         Execute(assembly).Should().Be(expectedCalls);
     }
 
+    [Fact]
+    public void System_and_condition_arguments_cannot_shadow_their_generated_wrappers()
+    {
+        var assembly = CompileAndLoad("""
+            using Archevolt;
+            [Resource] public readonly record struct Delta(int Value);
+            [Component] public readonly record struct Position(int Value);
+            [Query, Write<Position>] public readonly ref partial struct Positions;
+            public static partial class Systems
+            {
+                [RunCondition] public static bool Evaluate(scoped Res<Delta> run) => run.Value.Value > 0;
+                [EcsSystem] public static void Run(scoped Res<Delta> run, scoped Positions _query0)
+                {
+                    foreach (var row in _query0) row.Position = new(row.Position.Value + run.Value.Value);
+                }
+            }
+            [EcsModule, IncludeSystems(typeof(Systems))] public static partial class Game;
+            [Schedule, Run(typeof(Systems), "Run", Condition = "Evaluate")] public partial class Simulation;
+            public static class Acceptance
+            {
+                public static int Run()
+                {
+                    using var world = new WorldBuilder().AddModule(Game.Module).Build();
+                    var entity = world.Spawn();
+                    world.Insert(entity, new Position(7));
+                    world.InsertResource(new Delta(5));
+                    using var simulation = Simulation.Create(world);
+                    simulation.Run();
+                    world.InsertResource(new Delta(-1));
+                    simulation.Run();
+                    return world.Get<Position>(entity).Value;
+                }
+            }
+            """);
+        Execute(assembly).Should().Be(12);
+    }
+
     [Theory]
     [InlineData("block", "Move")]
     [InlineData("cursor", "Move")]
@@ -1403,13 +1440,34 @@ public sealed class GeneratorTests
             using System.Numerics;
             [Component] public readonly record struct Position(Vector3 Value);
             [Component] public readonly record struct Velocity(Vector3 Value);
+            [Resource] public readonly record struct Frame(float Delta);
+            [Bundle] public readonly partial record struct Particle(Position Position, Velocity Velocity);
             public static partial class Systems
             {
-                [Each] public static void Move(scoped ref Position position, scoped in Velocity velocity) => position = new(position.Value + velocity.Value);
+                [Each] public static void Move(scoped ref Position position, scoped in Velocity velocity, scoped Res<Frame> run)
+                    => position = new(position.Value + velocity.Value * run.Value.Delta);
+            }
+            [EcsModule, IncludeSystems(typeof(Systems)), IncludeBundle<Particle>] public static partial class Game;
+            public static class Acceptance
+            {
+                public static int Run()
+                {
+                    using var world = new WorldBuilder().AddModule(Game.Module).Build();
+                    world.InsertResource(new Frame(3));
+                    var entities = new Entity[17];
+                    for (int i = 0; i < entities.Length; i++)
+                        entities[i] = world.Spawn(new Particle(new(new Vector3(i)), new(Vector3.One)));
+                    using var schedule = BoundSchedule.Bind(world, Systems.Move_Descriptor);
+                    schedule.Run();
+                    for (int i = 0; i < entities.Length; i++)
+                        if (world.Get<Position>(entities[i]).Value != new Vector3(i + 3)) return -1;
+                    return entities.Length;
+                }
             }
             """], [], optimization);
         result.Diagnostics.Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
         GeneratedSource(result.Output, ".Each.g.cs").Contains("__Kernel(").Should().Be(expected);
+        Execute(LoadCompilation(result.Output)).Should().Be(17);
     }
 
     [Theory]

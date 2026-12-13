@@ -118,7 +118,7 @@ public sealed partial class ArchevoltGenerator
                 Error(problems, parameter, "AV005", $"Unsupported system parameter {parameter.Name}; use a scoped query, resource, or Each component ref.");
                 kind = "Unsupported"; index = -1;
             }
-            parameters.Add(new(TypeName(type), Escape(parameter.Name), kind, parameter.RefKind == RefKind.Ref ? "ref" : "in", index, component));
+            parameters.Add(new(TypeName(type), "__argument" + parameter.Ordinal, kind, parameter.RefKind == RefKind.Ref ? "ref" : "in", index, component));
         }
         if (form is SystemForm.Each or SystemForm.EachBlock)
         {
@@ -174,8 +174,6 @@ public sealed partial class ArchevoltGenerator
     {
         var problems = new List<Problem>();
         var model = System(method, problems, cancellationToken);
-        if (model.Form is SystemForm.Each or SystemForm.EachBlock)
-            model = model with { Parameters = model.Parameters.Select((parameter, index) => parameter with { Name = "__argument" + index }).ToList() };
         var kernel = problems.Count == 0 ? Kernel(model, method, semantics, syntax, cancellationToken) : null;
         var inlined = problems.Count == 0 ? Inlined(model, method, semantics, syntax, cancellationToken) : null;
         var text = Open(method.ContainingType, unitUsings: inlined?.UnitUsings ?? "", namespaceUsings: inlined?.NamespaceUsings ?? "");
@@ -265,7 +263,8 @@ public sealed partial class ArchevoltGenerator
             foreach (var parameter in model.Parameters.Where(static parameter => parameter.Kind == "Query"))
                 text.Append("var ").Append(parameter.Name).Append(" = new ").Append(parameter.Type).Append("(_query").Append(parameter.Index).AppendLine(", run);");
             if (model.Form == SystemForm.Condition) text.Append("return ");
-            text.Append(Escape(method.Name)).Append('(').Append(string.Join(", ", model.Parameters.Select(static parameter => parameter.Name))).AppendLine(");");
+            text.Append(TypeName(method.ContainingType)).Append('.').Append(Escape(method.Name)).Append('(')
+                .Append(string.Join(", ", model.Parameters.Select(static parameter => parameter.Name))).AppendLine(");");
         }
         text.AppendLine("}").Append(rows.ToString()).AppendLine("}");
         text.Append("public static global::Archevolt.SystemDescriptor ").Append(Escape(method.Name + "_Descriptor")).Append(" { get; } = global::Archevolt.SystemDescriptor.Create(")
