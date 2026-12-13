@@ -46,6 +46,8 @@ Optional writes and general Boolean filters are not supported.
 
 Every row exposes `Entity`. Value properties use the component's simple name by default. `Name = "Alias"` on `Read<T>`, `Write<T>`, or `Optional<T>` changes the property name. An optional alias also changes its presence property to `HasAlias`.
 
+Choose unique property names, including the `HasAlias` properties. The names `Row` and `Entity` are reserved. You can use names such as `_row` even when they match a private field in the generated code.
+
 ## Several mutable queries
 
 A system with multiple mutable query parameters needs a structural proof that their entity sets cannot overlap. `With<Player>` against `Without<Player>` proves separation. Different required tags alone do not. Otherwise the compiler reports [`AV004`](/reference/diagnostics).

@@ -207,6 +207,48 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void Query_aliases_keep_their_public_names_when_they_match_private_row_fields()
+    {
+        var assembly = CompileAndLoad("""
+            using Archevolt;
+            [Component, TrackChanges] public readonly record struct Position(int Value);
+            [Component] public readonly record struct Velocity(int Value);
+            [Component] public readonly record struct Offset(int Value);
+            [Query, Write<Position>(Name = "_row"), Optional<Velocity>(Name = "__row"), Read<Offset>(Name = "_value0")]
+            public readonly ref partial struct Moving;
+            public static partial class Systems
+            {
+                public static Entity Seen;
+                [EcsSystem] public static void Move(scoped Moving moving)
+                {
+                    foreach (var row in moving)
+                    {
+                        Seen = row.Entity;
+                        row._row = new(row._row.Value + (row.Has__row ? row.__row.Value : 0) + row._value0.Value);
+                    }
+                }
+            }
+            [EcsModule, IncludeSystems(typeof(Systems))] public static partial class Game;
+            public static class Acceptance
+            {
+                public static int Run()
+                {
+                    using var world = new WorldBuilder().AddModule(Game.Module).Build();
+                    var entity = world.Spawn();
+                    world.Insert(entity, new Position(7));
+                    world.Insert(entity, new Offset(1));
+                    using var schedule = BoundSchedule.Bind(world, Systems.Move_Descriptor);
+                    schedule.Run();
+                    world.Insert(entity, new Velocity(3));
+                    schedule.Run();
+                    return Systems.Seen == entity ? world.Get<Position>(entity).Value : -1;
+                }
+            }
+            """);
+        Execute(assembly).Should().Be(12);
+    }
+
+    [Fact]
     public void Message_resources_and_local_state_bind_independent_parameter_slots()
     {
         var assembly = CompileAndLoad("""

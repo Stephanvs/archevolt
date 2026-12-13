@@ -192,47 +192,52 @@ public sealed partial class ArchevoltGenerator
     // internal to the runtime.
     static void GenerateRow(StringBuilder text, IReadOnlyList<TermModel> values)
     {
+        var prefix = "_";
+        while (values.Any(term => term.Alias.StartsWith(prefix, StringComparison.Ordinal)))
+            prefix += "_";
         bool stamped = values.Any(Stamped);
         var parameters = new List<string>();
         text.AppendLine("public readonly ref struct Row\n{");
         foreach (var term in values)
         {
             var reference = term.Mode == "Write" ? "ref " : "ref readonly ";
-            text.Append("readonly ").Append(reference).Append(term.Component.Type).Append(" _value").Append(term.Index).AppendLine(";");
+            text.AppendLine($"readonly {reference}{term.Component.Type} {prefix}value{term.Index};");
             parameters.Add(reference + term.Component.Type + " value" + term.Index);
             if (!Stamped(term)) continue;
-            text.Append("readonly ref ulong _changed").Append(term.Index).AppendLine(";")
-                .Append("readonly ref ulong _summary").Append(term.Index).AppendLine(";");
+            text.AppendLine($"readonly ref ulong {prefix}changed{term.Index};")
+                .AppendLine($"readonly ref ulong {prefix}summary{term.Index};");
             parameters.Add("ref ulong changed" + term.Index);
             parameters.Add("ref ulong summary" + term.Index);
         }
-        text.AppendLine("readonly global::Archevolt.EntityColumn _entities;\nreadonly int _row;");
+        text.AppendLine($"readonly global::Archevolt.EntityColumn {prefix}entities;\nreadonly int {prefix}row;");
         parameters.Add("global::Archevolt.EntityColumn entities");
         parameters.Add("int row");
         if (stamped)
         {
-            text.AppendLine("readonly ulong _now;");
+            text.AppendLine($"readonly ulong {prefix}now;");
             parameters.Add("ulong now");
         }
         text.Append("internal Row(").Append(string.Join(", ", parameters)).AppendLine(")\n{");
         foreach (var term in values)
         {
-            text.Append("_value").Append(term.Index).Append(" = ref value").Append(term.Index).AppendLine(";");
+            text.AppendLine($"{prefix}value{term.Index} = ref value{term.Index};");
             if (Stamped(term))
-                text.Append("_changed").Append(term.Index).Append(" = ref changed").Append(term.Index).AppendLine(";")
-                    .Append("_summary").Append(term.Index).Append(" = ref summary").Append(term.Index).AppendLine(";");
+                text.AppendLine($"{prefix}changed{term.Index} = ref changed{term.Index};")
+                    .AppendLine($"{prefix}summary{term.Index} = ref summary{term.Index};");
         }
-        text.Append("_entities = entities;\n_row = row;\n").AppendLine(stamped ? "_now = now;\n}" : "}");
-        text.AppendLine("public global::Archevolt.Entity Entity => _entities[_row];");
+        text.AppendLine($"{prefix}entities = entities;\n{prefix}row = row;");
+        if (stamped) text.AppendLine($"{prefix}now = now;");
+        text.AppendLine("}");
+        text.AppendLine($"public global::Archevolt.Entity Entity => {prefix}entities[{prefix}row];");
         foreach (var term in values)
         {
-            if (term.Mode == "Optional") text.Append("public bool Has").Append(term.Alias).Append(" => !").Append(Unsafe).Append(".IsNullRef(in _value").Append(term.Index).AppendLine(");");
+            if (term.Mode == "Optional") text.AppendLine($"public bool Has{term.Alias} => !{Unsafe}.IsNullRef(in {prefix}value{term.Index});");
             text.Append("public ref ").Append(term.Mode == "Write" ? "" : "readonly ").Append(term.Component.Type).Append(' ').Append(Escape(term.Alias)).AppendLine("\n{\nget\n{");
             if (term.Mode == "Optional") text.Append("if (!Has").Append(term.Alias).AppendLine(") throw new global::System.InvalidOperationException(\"The optional component is absent.\");");
             if (Stamped(term))
-                text.Append("_changed").Append(term.Index).AppendLine(" = _now;")
-                    .Append("if (_summary").Append(term.Index).Append(" < _now) _summary").Append(term.Index).AppendLine(" = _now;");
-            text.Append("return ref _value").Append(term.Index).AppendLine(";\n}\n}");
+                text.AppendLine($"{prefix}changed{term.Index} = {prefix}now;")
+                    .AppendLine($"if ({prefix}summary{term.Index} < {prefix}now) {prefix}summary{term.Index} = {prefix}now;");
+            text.AppendLine($"return ref {prefix}value{term.Index};\n}}\n}}");
         }
         text.AppendLine("}");
     }
