@@ -147,6 +147,21 @@ public sealed class SchedulePlannerTests
     }
 
     [Fact]
+    public void Command_barriers_follow_conflict_edges_and_their_explicit_successors()
+    {
+        var plan = SchedulePlanner.Plan(new ScheduleInput(
+        [
+            new NodeInput(0, "producer", new SystemAccess("A", resourcesWritten: [1], traits: NodeTraits.EmitsCommands), 0),
+            new NodeInput(1, "reader", new SystemAccess("B", resourcesRead: [1]), 1),
+            Node(2)
+        ], [new EdgeInput(1, 2)]));
+
+        Assert.Equal([0, 1, 2], plan.NodeOrder);
+        Assert.Equal(["AV008"], plan.Diagnostics.Select(d => d.Code));
+        Assert.Equal([(0, 1), (0, 2)], plan.Edges.Where(e => e.Reason == EdgeReason.Barrier).Select(e => (e.From, e.To)));
+    }
+
+    [Fact]
     public void Owner_thread_nodes_share_disjoint_work_but_exclusive_nodes_have_their_own_batch()
     {
         var plan = SchedulePlanner.Plan(new ScheduleInput(

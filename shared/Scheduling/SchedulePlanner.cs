@@ -31,6 +31,7 @@ public static class SchedulePlanner
         }
 
         var explicitPaths = Reachability(graph);
+        bool[,]? barrierPaths = explicitPaths;
         for (var i = 0; i < count; i++)
         {
             var from = order[i];
@@ -39,6 +40,7 @@ public static class SchedulePlanner
                 var to = order[j];
                 if (explicitPaths[from, to] || !Conflicts(input.Nodes[from].Access, input.Nodes[to].Access)) continue;
                 graph[from, to] = true;
+                barrierPaths = null;
                 edges.Add(new PlanEdge(from, to, EdgeReason.Conflict));
                 diagnostics.Add(new PlanDiagnostic("AV008", from, to,
                     "Conflicting systems '" + input.Nodes[from].InstanceKey + "' and '" + input.Nodes[to].InstanceKey +
@@ -46,11 +48,13 @@ public static class SchedulePlanner
             }
         }
 
-        var paths = Reachability(graph);
         for (var from = 0; from < count; from++)
-            if ((input.Nodes[from].Access.Traits & NodeTraits.EmitsCommands) != 0)
-                for (var to = 0; to < count; to++)
-                    if (paths[from, to]) edges.Add(new PlanEdge(from, to, EdgeReason.Barrier));
+        {
+            if ((input.Nodes[from].Access.Traits & NodeTraits.EmitsCommands) == 0) continue;
+            barrierPaths ??= Reachability(graph);
+            for (var to = 0; to < count; to++)
+                if (barrierPaths[from, to]) edges.Add(new PlanEdge(from, to, EdgeReason.Barrier));
+        }
 
         var steps = BuildSteps(input, order, graph);
         return new SchedulePlan(order, order, steps, edges, diagnostics, fingerprint, true);
