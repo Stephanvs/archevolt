@@ -51,6 +51,8 @@ When two systems conflict and have no explicit dependency, the planner supplies 
 
 A `[RunCondition]` method is synchronous, static, and returns `bool`. It may read queries, unmanaged resources, messages, and removal records, and mutate its own locals. Writable world access, managed resources, and commands are rejected. The condition's required types must be included in the world's module registrations.
 
+Use the `Condition` property to attach a condition to a system. Naming a condition as the target of `Run` produces [`AV007`](/reference/diagnostics), including for conditions imported from another assembly. When calling `BoundSchedule.Bind` directly, pass condition descriptors in the `conditions` array. Putting one in `systems` throws `ArgumentException`.
+
 The condition evaluates once when its node is ready, after predecessor barriers. A false result completes dependency ordering without running the body or advancing the body's change cursor. Successful false evaluations advance the condition's own cursor. A partitioned body still evaluates its condition only once.
 
 ## Runtime composition

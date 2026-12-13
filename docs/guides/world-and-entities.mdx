@@ -32,6 +32,8 @@ An `Entity` contains `WorldId`, `Index`, and `Generation`. `default(Entity)` is 
 
 World inspection and immediate mutation require an idle world and its owner thread. Capturing a `World` inside a system does not bypass those checks. Structural edits during execution use [`Commands`](/guides/commands).
 
+If you implement `IBundle<T>` yourself, use the supplied `BundleWriter` inside `Write`. The world is busy during `Spawn`, `SpawnBatch`, and `InsertBundle` callbacks. A nested call such as `world.Spawn()` throws `InvalidOperationException`. Read the output handles from `SpawnBatch` only after it returns.
+
 ## Capacity
 
 `WorldBuilder.Reserve(entities, commandBytesPerProducer, messagesPerType)` reserves initial capacities for entity handles, command buffers, and messages. It does not size component tables. Capacities can grow. `SpawnBatch` grows its table once for the whole batch. Each archetype stores its components in one table that doubles its capacity when full. A table keeps its capacity when entities leave, so later spawns and moves into it do not allocate. Call `TrimExcess()` on an idle world to release that retained memory.
