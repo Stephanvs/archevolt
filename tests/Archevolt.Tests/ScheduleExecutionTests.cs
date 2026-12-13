@@ -117,6 +117,56 @@ public sealed class ScheduleExecutionTests
     }
 
     [Fact]
+    public void Factories_can_read_resources_and_bind_nested_schedules_without_releasing_the_outer_borrow()
+    {
+        using var world = new WorldBuilder().AddResource<int>().Build();
+        world.InsertResource(7);
+        int result = 0;
+        var outer = SystemDescriptor.Create("outer", _ =>
+        {
+            int value = world.GetResource<int>();
+            using (var inner = BoundSchedule.Bind(world, ActionSystem("inner", _ => result = value)))
+                inner.Run(TestContext.Current.CancellationToken);
+            Assert.Throws<InvalidOperationException>(world.Dispose);
+            return new ActionBody(_ => result++);
+        }).Build();
+
+        using (var schedule = BoundSchedule.Bind(world, outer))
+            schedule.Run(TestContext.Current.CancellationToken);
+        Assert.Equal(8, result);
+        world.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Failed_system_and_condition_factories_release_the_world(bool inCondition)
+    {
+        using var world = new WorldBuilder().Build();
+        int calls = 0;
+        var body = ActionSystem("body", _ => calls++);
+        var failing = SystemDescriptor.Create("dispose", _ =>
+        {
+            world.Dispose();
+            return inCondition ? new PredicateCondition(_ => true) : new ActionBody(_ => calls++);
+        });
+        var system = inCondition ? body : failing.Build();
+        var condition = inCondition ? failing.AsCondition().Build() : null;
+
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            using var invalid = BoundSchedule.Bind(world, [system], [], conditions: [condition]);
+        });
+        using (var schedule = BoundSchedule.Bind(world, body))
+        {
+            schedule.Run(TestContext.Current.CancellationToken);
+            Assert.Throws<InvalidOperationException>(world.Dispose);
+        }
+        Assert.Equal(1, calls);
+        world.Dispose();
+    }
+
+    [Fact]
     public void World_disposal_requires_every_bound_schedule_to_release_its_borrow()
     {
         using var world = new WorldBuilder().AddComponent<Position>().Build();

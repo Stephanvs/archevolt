@@ -156,15 +156,22 @@ public sealed class BoundSchedule : IDisposable
             throw new ArgumentException(string.Join(Environment.NewLine, plan.Diagnostics.Select(d => d.Code + ": " + d.Detail)));
         var instances = new SystemInstance[descriptors.Length];
         var conditionInstances = new SystemInstance?[descriptors.Length];
-        for (int i = 0; i < instances.Length; i++)
+        world.ScheduleBorrows++;
+        try
         {
-            instances[i] = new SystemInstance(world, descriptors[i], nodes[i].InstanceKey);
-            if (conditionDescriptors[i] is { } condition)
-                conditionInstances[i] = new SystemInstance(world, condition, nodes[i].InstanceKey + "/condition");
+            for (int i = 0; i < instances.Length; i++)
+            {
+                instances[i] = new SystemInstance(world, descriptors[i], nodes[i].InstanceKey);
+                if (conditionDescriptors[i] is { } condition)
+                    conditionInstances[i] = new SystemInstance(world, condition, nodes[i].InstanceKey + "/condition");
+            }
+            return new BoundSchedule(world, instances, conditionInstances, plan, traits);
         }
-        var schedule = new BoundSchedule(world, instances, conditionInstances, plan, traits);
-        world.Schedules.Add(schedule);
-        return schedule;
+        catch
+        {
+            world.ScheduleBorrows--;
+            throw;
+        }
     }
 
     public void Run(CancellationToken cancellation = default)
@@ -414,7 +421,7 @@ public sealed class BoundSchedule : IDisposable
             throw new InvalidOperationException("Cannot dispose a schedule while the world is running.");
         _world.DiscardCommands(_producers);
         _state = ScheduleState.Disposed;
-        _world.Schedules.Remove(this);
+        _world.ScheduleBorrows--;
     }
 
     private readonly record struct WorkItem(int Node, int FirstRow, int RowCount);

@@ -19,7 +19,7 @@ public sealed partial class World : IDisposable
     internal readonly ComponentRegistry Registry;
     internal readonly EntityTable Entities;
     internal readonly List<Archetype> Archetypes = [];
-    internal readonly HashSet<BoundSchedule> Schedules = [];
+    internal int ScheduleBorrows;
     internal readonly int MaxConcurrency;
     public long NativeBytes
     {
@@ -331,8 +331,8 @@ public sealed partial class World : IDisposable
         if (_disposed)
             return;
         RequireIdle();
-        if (Schedules.Count != 0)
-            throw new InvalidOperationException("Dispose all bound schedules before disposing their world.");
+        if (ScheduleBorrows != 0)
+            throw new InvalidOperationException("Cannot dispose a world while a schedule is binding or bound.");
         _workers?.Dispose();
         foreach (var archetype in Archetypes)
             archetype.Table.Dispose();

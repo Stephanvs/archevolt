@@ -68,6 +68,8 @@ using var schedule = BoundSchedule.Bind(world,
 
 Edge endpoints index the supplied system array. Optional keys, orders, and conditions arrays must match its length. Omitting orders uses array order. Build a runtime condition descriptor with `AsCondition()` and a factory returning `ConditionBody`.
 
+System and condition factories can read world resources and bind other schedules. The world rejects disposal while a factory runs. If binding fails, the world releases that schedule's borrow. Dispose every successfully bound schedule before you dispose the world.
+
 ## Inspecting the plan
 
 `BoundSchedule.Plan` exposes immutable node order, edges with reasons, batch membership, barriers, and diagnostics. Both serial and parallel execution follow this plan.
